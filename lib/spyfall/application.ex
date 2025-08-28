@@ -13,6 +13,7 @@ defmodule Spyfall.Application do
       SpyfallWeb.Presence,
       Spyfall.Registry,
       Spyfall.GameSupervisor,
+      Spyfall.Voting.Server,
       SpyfallWeb.Endpoint
     ]
 

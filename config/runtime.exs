@@ -20,6 +20,77 @@ if System.get_env("PHX_SERVER") do
   config :spyfall, SpyfallWeb.Endpoint, server: true
 end
 
+# Voting system configuration
+# Parse teams from environment variable (comma-separated)
+voting_teams =
+  case System.get_env("VOTING_TEAMS") do
+    nil ->
+      [
+        "Team Alpha",
+        "Team Beta",
+        "Team Gamma",
+        "Team Delta",
+        "Team Epsilon",
+        "Team Zeta"
+      ]
+
+    teams_string ->
+      teams_string
+      |> String.split(",")
+      |> Enum.map(&String.trim/1)
+      |> Enum.filter(&(&1 != ""))
+      |> case do
+        [] ->
+          [
+            "Team Alpha",
+            "Team Beta",
+            "Team Gamma",
+            "Team Delta",
+            "Team Epsilon",
+            "Team Zeta"
+          ]
+
+        teams ->
+          teams
+      end
+  end
+
+# Parse categories from environment variable (comma-separated)
+voting_categories =
+  case System.get_env("VOTING_CATEGORIES") do
+    nil ->
+      [
+        "Most Creative",
+        "Best Technical Implementation",
+        "Best Design",
+        "Most Useful",
+        "People's Choice"
+      ]
+
+    categories_string ->
+      categories_string
+      |> String.split(",")
+      |> Enum.map(&String.trim/1)
+      |> Enum.filter(&(&1 != ""))
+      |> case do
+        [] ->
+          [
+            "Most Creative",
+            "Best Technical Implementation",
+            "Best Design",
+            "Most Useful",
+            "People's Choice"
+          ]
+
+        categories ->
+          categories
+      end
+  end
+
+config :spyfall, :voting,
+  teams: voting_teams,
+  categories: voting_categories
+
 if config_env() == :prod do
   # The secret key base is used to sign/encrypt cookies and other secrets.
   # A default value is used in config/dev.exs and config/test.exs but you
