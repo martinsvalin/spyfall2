@@ -1,11 +1,14 @@
 defmodule SpyfallWeb.VotingAdminLive do
   use SpyfallWeb, :live_view
   alias Spyfall.Voting.Server, as: VotingServer
+  alias SpyfallWeb.Presence
 
   @impl true
   def mount(_params, _session, socket) do
     if connected?(socket) do
       Phoenix.PubSub.subscribe(Spyfall.PubSub, "voting:updates")
+      # Subscribe to presence updates to see visitor count, but don't track admin
+      Phoenix.PubSub.subscribe(Spyfall.PubSub, "voting:presence")
     end
 
     state = VotingServer.get_state()
@@ -13,7 +16,9 @@ defmodule SpyfallWeb.VotingAdminLive do
     socket =
       socket
       |> assign(:page_title, "Voting Admin")
+      |> assign(:online_count, 0)
       |> update_state(state)
+      |> update_online_count()
 
     {:ok, socket}
   end
@@ -65,6 +70,23 @@ defmodule SpyfallWeb.VotingAdminLive do
     {:noreply, update_state(socket, state)}
   end
 
+  @impl true
+  def handle_info(%Phoenix.Socket.Broadcast{event: "presence_diff"}, socket) do
+    {:noreply, update_online_count(socket)}
+  end
+
+  @impl true
+  def handle_info({:EXIT, _pid, _reason}, socket) do
+    # Handle process exits gracefully
+    {:noreply, socket}
+  end
+
+  @impl true
+  def handle_info(_msg, socket) do
+    # Catch-all for any other messages
+    {:noreply, socket}
+  end
+
   defp update_state(socket, state) do
     socket
     |> assign(:current_category, state.current_category)
@@ -75,6 +97,14 @@ defmodule SpyfallWeb.VotingAdminLive do
     |> assign(:all_categories, state.all_categories)
     |> assign(:voting_complete, state.voting_complete)
     |> assign(:winners, Map.get(state, :winners, %{}))
+  end
+
+  defp update_online_count(socket) do
+    online_count =
+      Presence.list("voting:presence")
+      |> map_size()
+
+    assign(socket, :online_count, online_count)
   end
 
   defp get_vote_percentage(votes, category, team) do
@@ -117,8 +147,14 @@ defmodule SpyfallWeb.VotingAdminLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <div class="max-w-6xl mx-auto px-4 py-8">
-      <div class="mb-8">
+    <div class="max-w-6xl mx-auto px-4 py-8 relative">
+      <div class="absolute -top-2 -left-2 bg-red-600 text-white px-3 py-1 rounded-br-lg shadow-md z-10">
+        <span class="text-sm font-medium">
+          <span class="inline-block w-2 h-2 bg-green-400 rounded-full mr-1 animate-pulse"></span>
+          {@online_count} visitors online
+        </span>
+      </div>
+      <div class="mb-8 pt-8">
         <h1 class="text-3xl font-bold mb-4">Voting Admin Dashboard</h1>
         
     <!-- Control Panel -->

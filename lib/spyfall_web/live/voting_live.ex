@@ -1,11 +1,19 @@
 defmodule SpyfallWeb.VotingLive do
   use SpyfallWeb, :live_view
   alias Spyfall.Voting.Server, as: VotingServer
+  alias SpyfallWeb.Presence
 
   @impl true
   def mount(%{"category" => category}, session, socket) do
     if connected?(socket) do
       Phoenix.PubSub.subscribe(Spyfall.PubSub, "voting:updates")
+      Phoenix.PubSub.subscribe(Spyfall.PubSub, "voting:presence")
+
+      # Track this user's presence
+      {:ok, _} =
+        Presence.track(self(), "voting:presence", socket.id, %{
+          joined_at: :os.system_time(:seconds)
+        })
     end
 
     visitor_id = session["guest_id"] || generate_visitor_id()
@@ -16,7 +24,9 @@ defmodule SpyfallWeb.VotingLive do
       |> assign(:visitor_id, visitor_id)
       |> assign(:requested_category, category)
       |> assign(:page_title, "Vote - #{category}")
+      |> assign(:online_count, 0)
       |> update_state(state)
+      |> update_online_count()
 
     {:ok, socket}
   end
@@ -25,6 +35,13 @@ defmodule SpyfallWeb.VotingLive do
   def mount(_params, session, socket) do
     if connected?(socket) do
       Phoenix.PubSub.subscribe(Spyfall.PubSub, "voting:updates")
+      Phoenix.PubSub.subscribe(Spyfall.PubSub, "voting:presence")
+
+      # Track this user's presence
+      {:ok, _} =
+        Presence.track(self(), "voting:presence", socket.id, %{
+          joined_at: :os.system_time(:seconds)
+        })
     end
 
     visitor_id = session["guest_id"] || generate_visitor_id()
@@ -35,7 +52,9 @@ defmodule SpyfallWeb.VotingLive do
       |> assign(:visitor_id, visitor_id)
       |> assign(:requested_category, nil)
       |> assign(:page_title, "Voting")
+      |> assign(:online_count, 0)
       |> update_state(state)
+      |> update_online_count()
 
     {:ok, socket}
   end
@@ -61,6 +80,33 @@ defmodule SpyfallWeb.VotingLive do
     {:noreply, update_state(socket, state)}
   end
 
+  @impl true
+  def handle_info(%Phoenix.Socket.Broadcast{event: "presence_diff"}, socket) do
+    {:noreply, update_online_count(socket)}
+  end
+
+  @impl true
+  def handle_info({:EXIT, _pid, _reason}, socket) do
+    # Handle process exits gracefully
+    {:noreply, socket}
+  end
+
+  @impl true
+  def handle_info(_msg, socket) do
+    # Catch-all for any other messages
+    {:noreply, socket}
+  end
+
+  @impl true
+  def terminate(_reason, socket) do
+    # Clean up presence tracking when LiveView terminates
+    if connected?(socket) do
+      Presence.untrack(self(), "voting:presence", socket.id)
+    end
+
+    :ok
+  end
+
   defp update_state(socket, state) do
     has_voted =
       if state.current_category do
@@ -83,6 +129,14 @@ defmodule SpyfallWeb.VotingLive do
     |> assign(:has_voted, has_voted)
     |> assign(:winners, Map.get(state, :winners, %{}))
     |> assign(:has_started, has_started)
+  end
+
+  defp update_online_count(socket) do
+    online_count =
+      Presence.list("voting:presence")
+      |> map_size()
+
+    assign(socket, :online_count, online_count)
   end
 
   defp generate_visitor_id do
@@ -115,9 +169,15 @@ defmodule SpyfallWeb.VotingLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <div class="max-w-4xl mx-auto px-4 py-8">
+    <div class="max-w-4xl mx-auto px-4 py-8 relative">
+      <div class="absolute -top-2 -left-2 bg-indigo-600 text-white px-3 py-1 rounded-br-lg shadow-md z-10">
+        <span class="text-sm font-medium">
+          <span class="inline-block w-2 h-2 bg-green-400 rounded-full mr-1 animate-pulse"></span>
+          {@online_count} voters online
+        </span>
+      </div>
       <%= if @voting_complete do %>
-        <div class="text-center">
+        <div class="text-center pt-4">
           <h1 class="text-3xl font-bold mb-8">Voting Complete!</h1>
           <div class="bg-white rounded-lg shadow-lg p-8">
             <h2 class="text-2xl font-semibold mb-6">Winners</h2>
