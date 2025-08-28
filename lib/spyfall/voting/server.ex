@@ -1,23 +1,7 @@
 defmodule Spyfall.Voting.Server do
   use GenServer
   require Logger
-
-  @teams [
-    "Team Alpha",
-    "Team Beta",
-    "Team Gamma",
-    "Team Delta",
-    "Team Epsilon",
-    "Team Zeta"
-  ]
-
-  @categories [
-    "Most Creative",
-    "Best Technical Implementation",
-    "Best Design",
-    "Most Useful",
-    "People's Choice"
-  ]
+  alias Spyfall.Voting.Config
 
   # Client API
 
@@ -50,11 +34,11 @@ defmodule Spyfall.Voting.Server do
   end
 
   def get_teams do
-    @teams
+    Config.teams()
   end
 
   def get_categories do
-    @categories
+    Config.categories()
   end
 
   def has_visitor_voted?(visitor_id, category) do
@@ -75,16 +59,35 @@ defmodule Spyfall.Voting.Server do
       voting_complete: false
     }
 
+    # Log configuration on startup
+    teams = Config.teams()
+    categories = Config.categories()
+    config_info = Config.info()
+
+    Logger.info("Voting Server started with configuration:")
+    Logger.info("  Teams (#{length(teams)}): #{inspect(teams)}")
+    Logger.info("  Categories (#{length(categories)}): #{inspect(categories)}")
+
+    if config_info.using_custom_teams do
+      Logger.info("  Using custom teams from VOTING_TEAMS environment variable")
+    end
+
+    if config_info.using_custom_categories do
+      Logger.info("  Using custom categories from VOTING_CATEGORIES environment variable")
+    end
+
     {:ok, state}
   end
 
   @impl true
   def handle_call(:get_state, _from, state) do
+    categories = get_categories()
+
     current_category =
       if state.voting_complete do
         nil
       else
-        Enum.at(@categories, state.current_category_index)
+        Enum.at(categories, state.current_category_index)
       end
 
     response = %{
@@ -92,8 +95,8 @@ defmodule Spyfall.Voting.Server do
       current_category_index: state.current_category_index,
       voting_active: state.voting_active,
       votes: format_votes(state.votes),
-      all_categories: @categories,
-      all_teams: @teams,
+      all_categories: categories,
+      all_teams: get_teams(),
       voting_complete: state.voting_complete,
       winners:
         if state.voting_complete do
@@ -108,7 +111,7 @@ defmodule Spyfall.Voting.Server do
 
   @impl true
   def handle_call({:cast_vote, visitor_id, team, category}, _from, state) do
-    current_category = Enum.at(@categories, state.current_category_index)
+    current_category = Enum.at(get_categories(), state.current_category_index)
 
     cond do
       not state.voting_active ->
@@ -117,7 +120,7 @@ defmodule Spyfall.Voting.Server do
       category != current_category ->
         {:reply, {:error, :wrong_category}, state}
 
-      team not in @teams ->
+      team not in get_teams() ->
         {:reply, {:error, :invalid_team}, state}
 
       has_already_voted?(state, visitor_id, category) ->
@@ -153,7 +156,7 @@ defmodule Spyfall.Voting.Server do
     next_index = state.current_category_index + 1
 
     new_state =
-      if next_index >= length(@categories) do
+      if next_index >= length(get_categories()) do
         %{state | voting_complete: true, voting_active: false}
       else
         %{state | current_category_index: next_index, voting_active: false}
@@ -208,9 +211,11 @@ defmodule Spyfall.Voting.Server do
   end
 
   defp format_votes(votes) do
+    teams = get_teams()
+
     Enum.reduce(votes, %{}, fn {category, category_votes}, acc ->
       formatted_category_votes =
-        Enum.reduce(@teams, %{}, fn team, team_acc ->
+        Enum.reduce(teams, %{}, fn team, team_acc ->
           Map.put(team_acc, team, Map.get(category_votes, team, 0))
         end)
 
@@ -219,7 +224,7 @@ defmodule Spyfall.Voting.Server do
   end
 
   defp calculate_winners(votes) do
-    Enum.reduce(@categories, %{}, fn category, acc ->
+    Enum.reduce(get_categories(), %{}, fn category, acc ->
       category_votes = Map.get(votes, category, %{})
 
       winners =
