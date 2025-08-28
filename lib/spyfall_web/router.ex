@@ -18,6 +18,9 @@ defmodule SpyfallWeb.Router do
     post "/games", GameController, :create
 
     live "/games/:game_id", GameLive
+
+    live "/voting", VotingLive
+    live "/voting_admin", VotingAdminLive
   end
 
   # Enable LiveDashboard and Swoosh mailbox preview in development

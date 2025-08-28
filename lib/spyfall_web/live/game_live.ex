@@ -51,7 +51,7 @@ defmodule SpyfallWeb.GameLive do
   end
 
   @impl true
-  def handle_info(%{event: "presence_diff", payload: payload, topic: topic}, socket) do
+  def handle_info(%{event: "presence_diff", payload: _payload, topic: topic}, socket) do
     {:noreply, assign(socket, :players, online_players(topic))}
   end
 
