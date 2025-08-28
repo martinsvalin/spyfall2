@@ -13,8 +13,8 @@ defmodule SpyfallWeb.VotingLiveTest do
     test "shows waiting message when voting is not active", %{conn: conn} do
       {:ok, _view, html} = live(conn, ~p"/voting")
 
-      assert html =~ "No Active Voting"
-      assert html =~ "Please wait for the administrator"
+      assert html =~ "Voting is paused"
+      assert html =~ "Please wait for your host"
     end
 
     test "shows current category when voting is active", %{conn: conn} do
@@ -107,15 +107,15 @@ defmodule SpyfallWeb.VotingLiveTest do
       assert html =~ "Winners"
     end
 
-    test "shows no active voting message when voting is stopped", %{conn: conn} do
+    test "shows voting paused message when voting is stopped", %{conn: conn} do
       # Start then stop voting
       VotingServer.start_voting()
       VotingServer.stop_voting()
 
       {:ok, _view, html} = live(conn, ~p"/voting")
 
-      assert html =~ "No Active Voting"
-      assert html =~ "Please wait for the administrator to start a voting session"
+      assert html =~ "Voting is paused"
+      assert html =~ "Please wait for your host to start a voting session"
     end
   end
 
@@ -147,7 +147,7 @@ defmodule SpyfallWeb.VotingLiveTest do
       {:ok, view, html} = live(conn, ~p"/voting")
 
       # Initially no voting
-      assert html =~ "No Active Voting"
+      assert html =~ "Voting is paused"
 
       # Admin starts voting
       VotingServer.start_voting()
@@ -162,7 +162,7 @@ defmodule SpyfallWeb.VotingLiveTest do
       Process.sleep(100)
 
       html = render(view)
-      assert html =~ "No Active Voting"
+      assert html =~ "Voting is paused"
     end
   end
 

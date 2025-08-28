@@ -269,8 +269,8 @@ defmodule SpyfallWeb.VotingLive do
           <% end %>
         <% else %>
           <div class="text-center">
-            <h1 class="text-3xl font-bold mb-4">No Active Voting</h1>
-            <p class="text-gray-600">Please wait for the administrator to start a voting session.</p>
+            <h1 class="text-3xl font-bold mb-4">Voting is paused</h1>
+            <p class="text-gray-600">Please wait for your host to start a voting session.</p>
           </div>
         <% end %>
       <% end %>
