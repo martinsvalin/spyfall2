@@ -131,12 +131,10 @@ defmodule SpyfallWeb.VotingAdminLiveTest do
       {:ok, _view, html} = live(conn, ~p"/voting_admin")
 
       assert html =~ "Live Results: Most Creative"
-      assert html =~ "Team Alpha"
-      assert html =~ "1 votes"
-      assert html =~ "33%"
-      assert html =~ "Team Beta"
-      assert html =~ "2 votes"
-      assert html =~ "67%"
+      assert html =~ ~s(data-team="Team Alpha" data-votes="1")
+      assert html =~ "1 · 33%"
+      assert html =~ ~s(data-team="Team Beta" data-votes="2")
+      assert html =~ "2 · 67%"
       assert html =~ "(Leading: Team Beta)"
     end
 
@@ -155,9 +153,8 @@ defmodule SpyfallWeb.VotingAdminLiveTest do
       Process.sleep(100)
 
       html = render(view)
-      assert html =~ "Team Gamma"
-      assert html =~ "1 votes"
-      assert html =~ "100%"
+      assert html =~ ~s(data-team="Team Gamma" data-votes="1")
+      assert html =~ "1 · 100%"
       assert html =~ "Total Votes"
 
       # Cast another vote
@@ -268,8 +265,8 @@ defmodule SpyfallWeb.VotingAdminLiveTest do
       {:ok, _view, html} = live(conn, ~p"/voting_admin")
 
       # Should show vote counts for each team in each category
-      assert html =~ "Team Alpha: 1"
-      assert html =~ "Team Beta: 1"
+      assert html =~ ~s(data-team="Team Alpha" data-votes="1")
+      assert html =~ ~s(data-team="Team Beta" data-votes="1")
       assert html =~ "Total votes: 2"
     end
 
@@ -303,9 +300,8 @@ defmodule SpyfallWeb.VotingAdminLiveTest do
       Process.sleep(100)
 
       html = render(view)
-      assert html =~ "Team Zeta"
-      assert html =~ "1 votes"
-      assert html =~ "100%"
+      assert html =~ ~s(data-team="Team Zeta" data-votes="1")
+      assert html =~ "1 · 100%"
       assert html =~ "Total Votes"
     end
 

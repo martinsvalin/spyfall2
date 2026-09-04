@@ -113,10 +113,9 @@ defmodule SpyfallWeb.VotingTieTest do
       assert html =~ "(Tied: Team Alpha, Team Beta)"
 
       # Both tied teams should have green bars
-      assert html =~ "Team Alpha"
-      assert html =~ "Team Beta"
-      assert html =~ "2 votes"
-      assert html =~ "40%"
+      assert html =~ ~s(data-team="Team Alpha" data-votes="2")
+      assert html =~ ~s(data-team="Team Beta" data-votes="2")
+      assert html =~ "2 · 40%"
     end
 
     test "admin page shows single leader when no tie", %{conn: conn} do
@@ -144,11 +143,11 @@ defmodule SpyfallWeb.VotingTieTest do
       {:ok, _view, html} = live(conn, ~p"/voting_admin")
 
       # Both tied teams should be highlighted in the breakdown
-      assert html =~ "Team Delta: 1"
-      assert html =~ "Team Epsilon: 1"
+      assert html =~ ~s(data-team="Team Delta" data-votes="1")
+      assert html =~ ~s(data-team="Team Epsilon" data-votes="1")
       # Check that other teams show 0 votes
-      assert html =~ "Team Alpha: 0"
-      assert html =~ "Team Beta: 0"
+      assert html =~ ~s(data-team="Team Alpha" data-votes="0")
+      assert html =~ ~s(data-team="Team Beta" data-votes="0")
     end
 
     test "handles complex tie scenario with many teams", %{conn: conn} do

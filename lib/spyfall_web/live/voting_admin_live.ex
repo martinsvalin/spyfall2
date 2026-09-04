@@ -20,7 +20,9 @@ defmodule SpyfallWeb.VotingAdminLive do
       |> update_state(state)
       |> update_online_count()
 
-    {:ok, socket}
+    # Wide layout: the default :app layout caps content at max-w-2xl, which is far
+    # too narrow for a 27-team results grid.
+    {:ok, socket, layout: {SpyfallWeb.Layouts, :admin}}
   end
 
   @impl true
@@ -107,26 +109,24 @@ defmodule SpyfallWeb.VotingAdminLive do
     assign(socket, :online_count, online_count)
   end
 
-  defp get_vote_percentage(votes, category, team) do
-    category_votes = Map.get(votes, category, %{})
-    team_votes = Map.get(category_votes, team, 0)
-    total_votes = category_votes |> Map.values() |> Enum.sum()
-
-    if total_votes > 0 do
-      round(team_votes / total_votes * 100)
-    else
-      0
-    end
-  end
-
-  defp get_vote_count(votes, category, team) do
-    category_votes = Map.get(votes, category, %{})
-    Map.get(category_votes, team, 0)
-  end
-
   defp get_total_votes(votes, category) do
     category_votes = Map.get(votes, category, %{})
     category_votes |> Map.values() |> Enum.sum()
+  end
+
+  # Returns {team, count, percentage} for every team, highest first, ties by name.
+  # Computed once per render so the results grid doesn't recount votes per team.
+  defp sorted_results(votes, category, teams) do
+    category_votes = Map.get(votes, category, %{})
+    total_votes = category_votes |> Map.values() |> Enum.sum()
+
+    teams
+    |> Enum.map(fn team ->
+      count = Map.get(category_votes, team, 0)
+      percentage = if total_votes > 0, do: round(count / total_votes * 100), else: 0
+      {team, count, percentage}
+    end)
+    |> Enum.sort_by(fn {team, count, _percentage} -> {-count, team} end)
   end
 
   defp get_leading_teams(votes, category) do
@@ -147,19 +147,19 @@ defmodule SpyfallWeb.VotingAdminLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <div class="max-w-6xl mx-auto px-4 py-8 relative">
+    <div class="relative">
       <div class="absolute -top-2 -left-2 bg-red-600 text-white px-3 py-1 rounded-br-lg shadow-md z-10">
         <span class="text-sm font-medium">
           <span class="inline-block w-2 h-2 bg-green-400 rounded-full mr-1 animate-pulse"></span>
           {@online_count} visitors online
         </span>
       </div>
-      <div class="mb-8 pt-8">
-        <h1 class="text-3xl font-bold mb-4">Voting Admin Dashboard</h1>
+      <div class="mb-4 pt-6">
+        <h1 class="text-2xl font-bold mb-3">Voting Admin Dashboard</h1>
         
     <!-- Control Panel -->
-        <div class="bg-white rounded-lg shadow-lg p-6 mb-6">
-          <h2 class="text-xl font-semibold mb-4">Controls</h2>
+        <div class="bg-white rounded-lg shadow-lg p-4 mb-4">
+          <h2 class="text-lg font-semibold mb-3">Controls</h2>
 
           <%= if @voting_complete do %>
             <div class="space-y-4">
@@ -214,35 +214,35 @@ defmodule SpyfallWeb.VotingAdminLive do
         
     <!-- Current Status -->
         <%= if not @voting_complete do %>
-          <div class="bg-white rounded-lg shadow-lg p-6 mb-6">
-            <h2 class="text-xl font-semibold mb-4">Current Status</h2>
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div>
-                <p class="text-sm text-gray-600">Current Category</p>
-                <p class="text-lg font-medium">{@current_category || "None"}</p>
-              </div>
-              <div>
-                <p class="text-sm text-gray-600">Progress</p>
-                <p class="text-lg font-medium">
-                  {@current_category_index + 1} / {length(@all_categories)}
-                </p>
-              </div>
-              <div>
-                <p class="text-sm text-gray-600">Total Votes</p>
-                <p class="text-lg font-medium">
-                  {get_total_votes(@votes, @current_category)}
-                </p>
-              </div>
-            </div>
+          <div class="bg-white rounded-lg shadow-lg px-4 py-3 mb-4 flex flex-wrap items-baseline gap-x-6 gap-y-1">
+            <span class="text-sm text-gray-600">
+              Current Category
+              <span class="text-base font-medium text-gray-900 ml-1">
+                {@current_category || "None"}
+              </span>
+            </span>
+            <span class="text-sm text-gray-600">
+              Progress
+              <span class="text-base font-medium text-gray-900 ml-1">
+                {@current_category_index + 1} / {length(@all_categories)}
+              </span>
+            </span>
+            <span class="text-sm text-gray-600">
+              Total Votes
+              <span class="text-base font-medium text-gray-900 ml-1">
+                {get_total_votes(@votes, @current_category)}
+              </span>
+            </span>
           </div>
           
     <!-- Live Results -->
           <%= if @current_category do %>
-            <div class="bg-white rounded-lg shadow-lg p-6 mb-6">
-              <h2 class="text-xl font-semibold mb-4">
+            <div class="bg-white rounded-lg shadow-lg p-4 mb-4">
+              <% leading = get_leading_teams(@votes, @current_category) %>
+              <% has_votes = get_total_votes(@votes, @current_category) > 0 %>
+              <h2 class="text-lg font-semibold mb-3">
                 Live Results: {@current_category}
-                <% leading = get_leading_teams(@votes, @current_category) %>
-                <%= if length(leading) > 0 do %>
+                <%= if has_votes do %>
                   <span class="text-sm font-normal text-gray-600 ml-2">
                     <%= if length(leading) == 1 do %>
                       (Leading: {hd(leading)})
@@ -253,27 +253,26 @@ defmodule SpyfallWeb.VotingAdminLive do
                 <% end %>
               </h2>
 
-              <div class="space-y-4">
-                <%= for team <- @all_teams do %>
-                  <div>
-                    <div class="flex justify-between items-center mb-1">
-                      <span class="text-sm font-medium">{team}</span>
-                      <span class="text-sm text-gray-600">
-                        {get_vote_count(@votes, @current_category, team)} votes
-                        ({get_vote_percentage(@votes, @current_category, team)}%)
-                      </span>
-                    </div>
-                    <div class="w-full bg-gray-200 rounded-full h-8 relative overflow-hidden">
+              <div class="columns-1 sm:columns-2 xl:columns-3 gap-3">
+                <%= for {team, count, percentage} <- sorted_results(@votes, @current_category, @all_teams) do %>
+                  <% is_leading = count > 0 and team in leading %>
+                  <div class="break-inside-avoid mb-1.5" data-team={team} data-votes={count}>
+                    <div class={"relative flex items-center h-7 rounded overflow-hidden #{if is_leading, do: "bg-green-50 ring-1 ring-green-400", else: "bg-gray-100"}"}>
                       <div
-                        class={"h-8 rounded-full transition-all duration-500 ease-out flex items-center justify-end pr-3 #{if team in get_leading_teams(@votes, @current_category), do: "bg-green-600", else: "bg-indigo-600"}"}
-                        style={"width: #{get_vote_percentage(@votes, @current_category, team)}%"}
+                        class={"absolute inset-y-0 left-0 transition-all duration-500 ease-out #{if is_leading, do: "bg-green-300", else: "bg-indigo-200"}"}
+                        style={"width: #{percentage}%"}
                       >
-                        <% vote_percentage = get_vote_percentage(@votes, @current_category, team) %>
-                        <%= if vote_percentage > 10 do %>
-                          <span class="text-xs text-white font-semibold">
-                            {vote_percentage}%
-                          </span>
-                        <% end %>
+                      </div>
+                      <div class="relative flex items-center justify-between w-full gap-2 px-2">
+                        <span
+                          class={"flex-1 min-w-0 truncate text-xs #{if is_leading, do: "font-semibold text-green-900", else: "font-medium text-gray-900"}"}
+                          title={team}
+                        >
+                          {team}
+                        </span>
+                        <span class="text-xs text-gray-700 tabular-nums whitespace-nowrap">
+                          {count} · {percentage}%
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -283,11 +282,11 @@ defmodule SpyfallWeb.VotingAdminLive do
           <% end %>
           
     <!-- Category Progress -->
-          <div class="bg-white rounded-lg shadow-lg p-6">
-            <h2 class="text-xl font-semibold mb-4">Category Progress</h2>
-            <div class="space-y-2">
+          <div class="bg-white rounded-lg shadow-lg p-4">
+            <h2 class="text-lg font-semibold mb-3">Category Progress</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
               <%= for {category, index} <- Enum.with_index(@all_categories) do %>
-                <div class={"flex items-center justify-between p-3 rounded-lg #{if index == @current_category_index, do: "bg-indigo-100 border-2 border-indigo-500", else: (if index < @current_category_index, do: "bg-green-50 border border-green-300", else: "bg-gray-50 border border-gray-200")}"}>
+                <div class={"flex items-center justify-between px-3 py-2 rounded-lg #{if index == @current_category_index, do: "bg-indigo-100 border-2 border-indigo-500", else: (if index < @current_category_index, do: "bg-green-50 border border-green-300", else: "bg-gray-50 border border-gray-200")}"}>
                   <div class="flex items-center">
                     <span class={"mr-3 #{if index < @current_category_index, do: "text-green-600", else: (if index == @current_category_index, do: "text-indigo-600", else: "text-gray-400")}"}>
                       <%= if index < @current_category_index do %>
@@ -322,7 +321,7 @@ defmodule SpyfallWeb.VotingAdminLive do
                   <h3 class="text-lg font-medium text-gray-700 mb-3">{category}</h3>
 
                   <div class="mb-3">
-                    <div class="flex items-center justify-between">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
                       <% category_winners = Map.get(@winners, category, []) %>
                       <%= if length(category_winners) == 0 do %>
                         <div class="flex items-center">
@@ -356,11 +355,17 @@ defmodule SpyfallWeb.VotingAdminLive do
                   </div>
                   
     <!-- Show vote breakdown -->
-                  <div class="grid grid-cols-2 md:grid-cols-3 gap-2 mt-3">
-                    <%= for team <- @all_teams do %>
-                      <% category_winners = Map.get(@winners, category, []) %>
-                      <div class={"text-sm p-2 rounded #{if team in category_winners, do: "bg-indigo-100 font-semibold", else: "bg-gray-50"}"}>
-                        {team}: {get_vote_count(@votes, category, team)}
+                  <% category_winners = Map.get(@winners, category, []) %>
+                  <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-1 mt-3">
+                    <%= for {team, count, _percentage} <- sorted_results(@votes, category, @all_teams) do %>
+                      <div
+                        class={"flex min-w-0 items-center justify-between gap-1 text-xs px-2 py-1 rounded #{if team in category_winners, do: "bg-indigo-100 font-semibold", else: "bg-gray-50"}"}
+                        title={team}
+                        data-team={team}
+                        data-votes={count}
+                      >
+                        <span class="flex-1 min-w-0 truncate">{team}</span>
+                        <span class="tabular-nums">{count}</span>
                       </div>
                     <% end %>
                   </div>
